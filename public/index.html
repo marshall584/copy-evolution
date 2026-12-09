@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Copy Evolution</title>
-<meta name="description" content="A shared drawing game that demonstrates evolution: each person is shown a creature drawing and copies it by hand with a black pen, and their copy becomes the next one to be copied. A select screen applies selection pressure, letting people select or smite copies for a daily trait, and a family tree shows every lineage of drawings branching across generations. Like the classroom telephone-drawing exercise, or a phylogenetic tree of doodles. Your own drawings are highlighted in the tree with their descendants counted.">
+<meta name="description" content="A shared drawing game that demonstrates evolution: each person is shown a creature drawing and copies it by hand with a black pen, and their copy becomes the next one to be copied. A select screen applies selection pressure, letting people select or smite copies for a daily trait, and a family tree shows every lineage of drawings branching across generations. Teachers can run a private classroom population. Like the classroom telephone-drawing exercise, or a phylogenetic tree of doodles. Any lineage can be played as a flipbook animation or saved as a video. Your own drawings are highlighted in the tree with their descendants counted.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -110,6 +110,21 @@ input:focus-visible,select:focus-visible{outline:3px solid #7fd3a0;outline-offse
 .gallery .mini{cursor:default}
 .gallery button{width:100%;margin-top:6px;min-height:40px}
 .login{max-width:440px}
+.roomname{margin:2px 0 0;font:600 clamp(18px,2.4vw,22px)/1.2 Fredoka,Inter,sans-serif;color:#fff}
+.newroom{margin-top:14px;padding:14px 16px;border:2px solid var(--leaf);border-radius:12px}
+.newroom p{margin:0 0 8px}.newroom code{font:600 16px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.rooms{list-style:none;padding:0;margin:14px 0 0}
+.rooms li{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rooms .nm{flex:1 1 240px}.rooms .nm b{display:block}.rooms .nm span{font-size:14px;overflow-wrap:anywhere}
+#runSel{width:auto;max-width:100%}
+.flip{position:fixed;inset:0;background:rgb(0 0 0/.6);display:grid;place-items:center;padding:16px;z-index:6}
+.fbox{background:var(--card);color:var(--ink);border-radius:16px;padding:16px 18px;width:min(900px,100%);max-height:100%;overflow:auto}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.fhead h3{margin:0}
+.fstage{position:relative;aspect-ratio:3/2;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e2e6e1}
+.fstage canvas{position:absolute;inset:0;width:100%;height:100%}
+#flipScrub{width:100%;margin:12px 0 0;accent-color:var(--leaf);min-height:28px}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px}
+.chk select{width:auto}
 .mini.me{border-color:var(--leaf);box-shadow:0 0 0 2px var(--leaf)}
 .key{display:flex;flex-wrap:wrap;gap:6px 22px;padding:0;margin:14px 0 0;list-style:none;font-size:14px;color:var(--muted)}
 .dlg{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:5}
@@ -121,10 +136,11 @@ input:focus-visible,select:focus-visible{outline:3px solid #7fd3a0;outline-offse
 @media(prefers-reduced-motion:no-preference){.pick{transition:box-shadow .2s}.stamp{animation:stamp .25s ease-out}@keyframes stamp{from{transform:rotate(-4deg) scale(1.6);opacity:0}}}
 </style></head><body>
 <header class="top band">
-  <div class="brand"><h1>Copy Evolution</h1><p id="stats">Loading the population…</p></div>
+  <div class="brand"><h1>Copy Evolution</h1><p class="roomname" id="roomName" hidden></p><p id="stats">Loading the population…</p></div>
   <nav class="tabs" aria-label="Views"><a href="#copy" data-v="copy">Copy</a><a href="#select" data-v="select" id="selTab">Select <small id="selCount"></small></a><a href="#tree" data-v="tree">Family tree</a><a href="#owner" data-v="owner" id="ownerTab" hidden>Owner</a></nav>
 </header>
 <main>
+<div class="guest band" id="archiveBar" hidden><span id="archiveText"></span> <button id="archiveExit">Back to the current run</button></div>
 <section id="v-copy" class="band">
   <p class="lede">Copy the drawing on the left as closely as you can. Your copy then joins the population, and someone else will copy it. Small mistakes are the mutations.</p>
   <div class="pair">
@@ -152,19 +168,19 @@ input:focus-visible,select:focus-visible{outline:3px solid #7fd3a0;outline-offse
 </section>
 <section id="v-tree" class="band" hidden>
   <div id="mineBox" class="minebox" hidden><h3 id="mineTitle"></h3><div class="strip" id="mineStrip"></div></div>
-  <div class="bar" style="margin-top:0"><span class="muted">Generations run left to right. Click a drawing to trace its ancestry.</span><span class="sp"></span><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></div>
+  <div class="bar" style="margin-top:0"><span class="muted">Generations run left to right. Click a drawing to trace its ancestry.</span><span class="sp"></span><select id="runSel" aria-label="Which run to show" hidden></select><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></div>
   <div class="treebox" id="treebox"></div>
   <ul class="key"><li><b style="color:#1d7f45">+3</b> times selected</li><li><b style="color:#d9452a">✕</b> smitten: no longer copied</li><li>Grey box: removed after a report</li></ul>
   <div id="lineage" class="lineage" hidden>
     <h3 id="linTitle"></h3>
     <div class="strip" id="strip"></div>
-    <div class="bar"><span class="muted" id="linMeta"></span><span class="sp"></span><button id="linReport" class="ghost">Report this drawing</button></div>
+    <div class="bar"><button id="linFlip" class="primary">Play as flipbook</button><span class="muted" id="linMeta"></span><span class="sp"></span><button id="linSmite" class="danger" hidden>Smite this line</button><button id="linReport" class="ghost">Report this drawing</button></div>
   </div>
 </section>
 <section id="v-owner" class="band" hidden>
   <div class="osec login" id="login">
-    <h3>Owner sign-in</h3>
-    <p class="muted">Enter the owner key you set in Netlify (the ADMIN_KEY environment variable). This browser will remember it.</p>
+    <h3 id="loginTitle">Owner sign-in</h3>
+    <p class="muted" id="loginHelp">Enter the owner key you set in Netlify (the ADMIN_KEY environment variable). This browser will remember it.</p>
     <form id="loginForm" class="bar" style="margin-top:0"><input type="password" id="keyIn" autocomplete="current-password" aria-label="Owner key" required><button class="primary">Sign in</button></form>
     <p class="note" id="loginNote" role="status"></p>
   </div>
@@ -187,12 +203,34 @@ input:focus-visible,select:focus-visible{outline:3px solid #7fd3a0;outline-offse
     </div>
     <div class="osec" style="margin-bottom:20px"><h3 id="goneTitle">Removed after a report</h3><p class="muted">Restore anything that was reported by mistake.</p><div class="gallery" id="goneList"></div></div>
     <div class="osec"><h3 id="deadTitle">Smitten</h3><p class="muted">Revive a drawing to put it back in the pool of copies.</p><div class="gallery" id="deadList"></div></div>
+    <div class="osec" style="margin-top:20px"><h3>Start over</h3><p class="muted">Archive this population and begin again from a fresh seed lizard. The old run stays viewable from the family tree. Traits and settings carry over.</p><button id="resetBtn" class="danger">Start over</button></div>
+    <div class="osec" id="roomsSec" style="margin-top:20px" hidden>
+      <h3>Classrooms</h3>
+      <p class="muted">Each classroom is its own population, with its own link and teacher key. Teachers get these same controls for their class only, and the spam limits are off so a whole class can draw at once.</p>
+      <form id="roomForm" class="bar"><input type="text" id="roomNameIn" maxlength="60" placeholder="Ms. Rivera, 3rd period" aria-label="Classroom name" style="flex:1 1 240px;width:auto"><button class="primary">Create classroom</button></form>
+      <div id="roomNew" class="newroom" hidden></div>
+      <ul class="rooms" id="roomList"></ul>
+    </div>
     <p class="note" id="ownNote" role="status"></p>
     <div class="bar"><button id="logout" class="ghost">Sign out of owner controls</button></div>
   </div>
 </section>
 </main>
 <footer class="foot"><a href="#owner" id="ownerLink">Owner sign-in</a></footer>
+<div class="flip" id="flip" hidden role="dialog" aria-modal="true" aria-labelledby="flipTitle">
+  <div class="fbox">
+    <div class="fhead"><h3 id="flipTitle">Flipbook</h3><button id="flipClose" class="ghost">Close</button></div>
+    <div class="fstage"><canvas id="flipCv" width="1200" height="800" aria-label="Flipbook frame"></canvas></div>
+    <input type="range" id="flipScrub" min="0" max="0" value="0" aria-label="Generation">
+    <div class="bar">
+      <button id="flipPrev">Back</button><button id="flipPlay" class="primary">Pause</button><button id="flipNext">Next</button>
+      <label class="chk"><input type="checkbox" id="flipGhost" checked> Show the previous generation faintly</label>
+      <label class="chk">Speed <select id="flipSpeed"><option value="1000">Slow</option><option value="500" selected>Medium</option><option value="220">Fast</option><option value="90">Very fast</option></select></label>
+      <span class="sp"></span><button id="flipRec">Save as video</button>
+    </div>
+    <p class="note" id="flipNote" role="status"></p>
+  </div>
+</div>
 <div class="dlg" id="dlg" hidden><div class="box" role="dialog" aria-modal="true"><p id="dlgText"></p><div class="bar"><span class="sp"></span><button id="dlgNo">Cancel</button><button id="dlgYes" class="danger">Erase it</button></div></div></div>
 <script>
 {
@@ -204,7 +242,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let loaded=false,ver='',polling=false,adminKey=ls.get('ce-admin',''),isAdmin=false;
+const ROOM=(new URLSearchParams(location.search).get('class')||'main').toLowerCase(),MAIN=ROOM==='main',AK=MAIN?'ce-admin':'ce-admin:'+ROOM;
+let loaded=false,ver='',polling=false,adminKey=ls.get(AK,''),isAdmin=false,role=null,roomInfo=null,viewRun=null,badRoom=false;
 let cfg={traits:DEFAULT_TRAITS.map(n=>({n,on:true})),min:12,pin:null};
 let mine=new Set(ls.get('ce-mine',[]));
 const C=new Map();let L={pos:new Map(),rows:0,maxG:0};
@@ -220,7 +259,7 @@ const alive=c=>!c.dead&&!c.gone&&c.strokes.length>0;
 /* ----- Server ----- */
 async function api(path,body,admin){
   const h={'content-type':'application/json'};if(admin)h['x-admin-key']=adminKey;
-  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined});
+  const r=await fetch('/api/'+path+(path.includes('?')?'&':'?')+'class='+encodeURIComponent(ROOM),{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined});
   let j={};try{j=await r.json()}catch(e){}
   if(!r.ok){const e=new Error(j.error||'Request failed');e.status=r.status;e.msg=j.error;throw e}
   return j;
@@ -228,12 +267,19 @@ async function api(path,body,admin){
 const errMsg=e=>e&&e.msg?e.msg:"That didn't save. Check your connection and try again.";
 async function poll(force){
   if(polling)return;polling=true;
-  try{const j=await api('state?ver='+(force?'':encodeURIComponent(ver)),null,isAdmin);loaded=true;if(!j.same){ver=j.ver;apply(j)}}
-  catch(e){if(!loaded)$('stats').textContent="Couldn't reach the drawings. Retrying…"}
+  try{const j=await api('state?ver='+(force?'':encodeURIComponent(ver))+(viewRun!==null?'&run='+viewRun:''),null,isAdmin);loaded=true;if(!j.same){ver=j.ver;apply(j)}}
+  catch(e){if(e.status===404){badRoom=true;loaded=true;$('stats').textContent=errMsg(e);$('parentPaper').innerHTML='';const m=document.createElement('p');m.className='empty';m.textContent=errMsg(e);$('parentPaper').append(m);updBtns()}
+    else if(!loaded)$('stats').textContent="Couldn't reach the drawings. Retrying…"}
   finally{polling=false}
 }
+const fmtDate=t=>t?new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'the start';
+function runLabel(r){return 'Run '+(r.run+1)+' · '+fmtDate(r.started)+' to '+fmtDate(r.ended)+' · '+plural(r.drawings,'drawing')}
 function apply(j){
   if(j.cfg)cfg=j.cfg;
+  if(j.room){roomInfo=j.room;if(roomInfo.name){$('roomName').textContent=roomInfo.name;$('roomName').hidden=false;document.title='Copy Evolution · '+roomInfo.name}}
+  if(viewRun!==null&&j.viewing!==viewRun)viewRun=null;
+  const past=viewRun!==null&&roomInfo&&roomInfo.runs.find(r=>r.run===viewRun);
+  $('archiveBar').hidden=!past;if(past)$('archiveText').textContent='You are looking at an archived run: '+runLabel(past)+'. It is read-only.';
   C.clear();
   for(const v of j.creatures||[]){if(!v||typeof v.id!=='string')continue;C.set(v.id,{id:v.id,p:typeof v.p==='string'?v.p:null,t:Number(v.t)||0,dead:!!v.dead,gone:!!v.gone,sel:Number(v.sel)||0,strokes:parse(v.s),kids:[],g:0})}
   for(const c of C.values())if(c.p&&c.p!==c.id&&C.has(c.p))C.get(c.p).kids.push(c);
@@ -249,7 +295,7 @@ function layout(){
 }
 function pickParent(not){
   const pool=[...C.values()].filter(c=>alive(c)&&c.id!==not);if(!pool.length)return null;
-  const w=pool.map(c=>(1+2*c.sel)/Math.pow(1+c.kids.length,0));
+  const w=pool.map(c=>1+2*c.sel);
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
   return pool[pool.length-1];
@@ -343,6 +389,13 @@ function renderTree(){
       +(c.dead?'<path class="x" d="M10 10L'+(NW-10)+' '+(NH-10)+'M'+(NW-10)+' 10L10 '+(NH-10)+'"/>':'')+'</g>'}
   box.innerHTML='<svg class="tree" width="'+Math.round(W*zoom)+'" height="'+Math.round(H*zoom)+'" viewBox="0 0 '+W+' '+H+'"><g class="edges">'+edges+'</g>'+labels+nodes+'</svg>';
 }
+function renderRuns(){
+  const runs=roomInfo&&roomInfo.runs||[];$('runSel').hidden=!runs.length;if(!runs.length)return;
+  $('runSel').innerHTML='<option value="">Current run</option>'+runs.slice().reverse().map(r=>'<option value="'+r.run+'"'+(r.run===viewRun?' selected':'')+'>'+esc(runLabel(r))+'</option>').join('');
+}
+function setRun(v){viewRun=v;ver='';focus=null;poll(true)}
+$('runSel').onchange=()=>setRun($('runSel').value===''?null:+$('runSel').value);
+$('archiveExit').onclick=()=>{setRun(null);location.hash='tree'};
 function scrollToFocus(){const c=focus&&C.get(focus),y=c&&L.pos.get(c.id);if(y===undefined||!c)return;const box=$('treebox');box.scrollLeft=(PX+c.g*CW+NW/2)*zoom-box.clientWidth/2;box.scrollTop=(PT+y*RH+NH/2)*zoom-box.clientHeight/2}
 function descendants(c){let n=0;const st=[...c.kids];while(st.length&&n<1e5){const k=st.pop();n++;st.push(...k.kids)}return n}
 function mini(a,me,raw){return '<figure class="card mini'+(me?' me':'')+(mine.has(a.id)?' mineC':'')+'" data-id="'+esc(a.id)+'"><div class="paper">'+svgOf(a,raw)+'</div><figcaption>Gen '+a.g+(mine.has(a.id)?' · yours':'')+(a.dead?' · smitten':'')+(a.sel?' · +'+a.sel:'')+'</figcaption></figure>'}
@@ -361,14 +414,69 @@ function renderLineage(){
   $('strip').innerHTML=chain.map(a=>mini(a,a.id===c.id)).join('');
   $('strip').scrollLeft=$('strip').scrollWidth;
   $('linMeta').textContent=plural(descendants(c),'descendant')+' · copied directly '+plural(c.kids.length,'time');
-  $('linReport').disabled=c.gone||c.id==='seed';
+  $('linReport').disabled=c.gone||c.id==='seed';$('linReport').hidden=viewRun!==null;
+  $('linFlip').disabled=chain.length<2;
+  $('linSmite').hidden=!isAdmin||viewRun!==null;$('linSmite').disabled=c.dead||c.gone||c.id==='seed';
 }
+/* ----- Flipbook ----- */
+const fcv=$('flipCv'),fctx=fcv.getContext('2d');let fb={chain:[],i:0,timer:null,rec:false};
+function strokesTo(g,strokes,color){g.strokeStyle=color;g.lineWidth=4;g.lineCap='round';g.lineJoin='round';
+  for(const st of strokes){g.beginPath();g.moveTo(st[0][0],st[0][1]);if(st.length===1)g.lineTo(st[0][0]+.01,st[0][1]);for(let k=1;k<st.length;k++)g.lineTo(st[k][0],st[k][1]);g.stroke()}}
+function label(text,x,align,font,color){fctx.textAlign=align;fctx.font=font;fctx.lineWidth=6;fctx.lineJoin='round';fctx.strokeStyle='#fff';fctx.strokeText(text,x,386);fctx.fillStyle=color;fctx.fillText(text,x,386)}
+function drawFrame(){
+  const c=fb.chain[fb.i],prev=fb.chain[fb.i-1];if(!c)return;
+  fctx.setTransform(2,0,0,2,0,0);fctx.fillStyle='#fff';fctx.fillRect(0,0,600,400);
+  if($('flipGhost').checked&&prev&&!prev.gone)strokesTo(fctx,prev.strokes,'rgba(36,89,224,.25)');
+  if(c.gone){fctx.textAlign='center';fctx.font='600 30px Inter,sans-serif';fctx.fillStyle='#9aa59e';fctx.fillText('Removed',300,210)}else strokesTo(fctx,c.strokes,'#111');
+  label('Generation '+c.g,16,'left','600 22px Fredoka,Inter,sans-serif','#134a2b');
+  label('Copy Evolution',584,'right','500 14px Inter,sans-serif','#56645b');
+  $('flipScrub').value=fb.i;$('flipPrev').disabled=fb.rec||fb.i===0;$('flipNext').disabled=fb.rec||fb.i>=fb.chain.length-1;
+}
+function flipStop(){clearTimeout(fb.timer);fb.timer=null;$('flipPlay').textContent=fb.i>=fb.chain.length-1?'Replay':'Play'}
+function flipStep(){if(fb.i<fb.chain.length-1){fb.i++;drawFrame();fb.timer=setTimeout(flipStep,+$('flipSpeed').value)}else flipStop()}
+function flipPlay(){if(fb.i>=fb.chain.length-1)fb.i=0;drawFrame();$('flipPlay').textContent='Pause';clearTimeout(fb.timer);fb.timer=setTimeout(flipStep,+$('flipSpeed').value)}
+function openFlip(c){
+  const chain=[];let k=c,guard=0;while(k&&guard++<1e4){chain.unshift(k);k=k.p?C.get(k.p):null}
+  fb={chain,i:0,timer:null,rec:false};$('flipScrub').max=chain.length-1;
+  $('flipTitle').textContent='From the seed to generation '+c.g+' in '+plural(chain.length,'drawing');
+  note('flipNote','');$('flip').hidden=false;$('flipPlay').focus();flipPlay();
+}
+function closeFlip(){if(fb.rec)return;flipStop();$('flip').hidden=true;$('linFlip').focus()}
+$('linFlip').onclick=()=>{const c=C.get(focus);if(c)openFlip(c)};
+$('flipClose').onclick=closeFlip;
+$('flip').addEventListener('click',e=>{if(e.target===$('flip'))closeFlip()});
+$('flipPlay').onclick=()=>{if(fb.rec)return;fb.timer?flipStop():flipPlay()};
+$('flipPrev').onclick=()=>{flipStop();fb.i=Math.max(0,fb.i-1);drawFrame();flipStop()};
+$('flipNext').onclick=()=>{flipStop();fb.i=Math.min(fb.chain.length-1,fb.i+1);drawFrame();flipStop()};
+$('flipScrub').oninput=()=>{if(fb.rec)return;flipStop();fb.i=+$('flipScrub').value;drawFrame();flipStop()};
+$('flipGhost').onchange=drawFrame;
+document.addEventListener('keydown',e=>{if($('flip').hidden||fb.rec||e.target.closest('select'))return;
+  if(e.key==='Escape')closeFlip();else if(e.key==='ArrowLeft')$('flipPrev').click();else if(e.key==='ArrowRight')$('flipNext').click();else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();$('flipPlay').click()}});
+$('flipRec').onclick=async()=>{
+  if(fb.rec)return;
+  const type=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+  if(!type||!fcv.captureStream){note('flipNote',"This browser can't record video. Try Chrome, Firefox or a recent Safari.");return}
+  flipStop();fb.rec=true;['flipRec','flipPlay','flipClose','flipScrub'].forEach(id=>$(id).disabled=true);
+  const ms=+$('flipSpeed').value,secs=Math.ceil((fb.chain.length*ms+1500)/1000);
+  note('flipNote','Recording, about '+plural(secs,'second')+'. Keep this window open.');
+  const stream=fcv.captureStream(30),rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:4e6}),parts=[];
+  rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};const stopped=new Promise(res=>rec.onstop=res);rec.start();
+  const t0=performance.now(),end=fb.chain.length*ms+1500;
+  await new Promise(res=>{const tick=now=>{const el=now-t0;fb.i=Math.min(fb.chain.length-1,Math.floor(el/ms));drawFrame();el>=end?res():requestAnimationFrame(tick)};requestAnimationFrame(tick)});
+  rec.stop();await stopped;stream.getTracks().forEach(t=>t.stop());
+  fb.rec=false;['flipRec','flipPlay','flipClose','flipScrub'].forEach(id=>$(id).disabled=false);drawFrame();flipStop();
+  const blob=new Blob(parts,{type:type.split(';')[0]}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='copy-evolution-generation-'+fb.chain[fb.chain.length-1].g+(type.startsWith('video/mp4')?'.mp4':'.webm');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  note('flipNote','Saved. Look in your downloads folder.'+(type.startsWith('video/mp4')?'':' It is a .webm video, which most sites accept.'));
+};
 function pick(id){focus=id;renderTree();renderLineage();scrollToFocus()}
 $('treebox').onclick=e=>{const n=e.target.closest('.node');if(n)pick(n.dataset.id)};
 $('mineStrip').onclick=e=>{const n=e.target.closest('[data-id]');if(n)pick(n.dataset.id)};
 $('strip').onclick=e=>{const n=e.target.closest('[data-id]');if(n)pick(n.dataset.id)};
 $('zi').onclick=()=>{zoom=Math.min(2,zoom*1.25);renderTree();scrollToFocus()};
 $('zo').onclick=()=>{zoom=Math.max(.25,zoom/1.25);renderTree();scrollToFocus()};
+$('linSmite').onclick=async()=>{const c=C.get(focus);if(!c||!await ask('Smite this drawing? Nobody will be given it to copy again. Copies already made carry on.','Smite it'))return;
+  try{await api('admin/smite',{c:c.id},true);await poll(true)}catch(e){$('linMeta').textContent=errMsg(e)}};
 $('linReport').onclick=async()=>{const c=C.get(focus);if(await report(c,'copyNote')&&cur&&cur.id===c.id)cur=pickParent(c.id)};
 
 /* ----- Owner view ----- */
@@ -378,7 +486,12 @@ function saveCfg(){
   cfgSave=cfgSave.then(()=>api('admin/cfg',body,true)).then(()=>note('ownNote','Saved.')).catch(e=>note('ownNote',errMsg(e)));
 }
 function renderOwner(keepList){
-  $('ownerTab').hidden=!isAdmin;$('ownerLink').textContent=isAdmin?'Owner controls':'Owner sign-in';
+  const who=MAIN?'Owner':'Teacher';
+  $('ownerTab').hidden=!isAdmin;$('ownerTab').textContent=who;$('ownerLink').textContent=isAdmin?who+' controls':who+' sign-in';
+  $('loginTitle').textContent=who+' sign-in';$('keyIn').setAttribute('aria-label',who+' key');
+  if(!MAIN)$('loginHelp').textContent='Enter the teacher key for this classroom. This browser will remember it.';
+  $('logout').textContent='Sign out of '+who.toLowerCase()+' controls';
+  $('roomsSec').hidden=!(role==='master'&&MAIN);
   $('login').hidden=isAdmin;$('ownerPanel').hidden=!isAdmin;if(!isAdmin)return;
   const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#tlist');
   if(!typing||!keepList)$('tlist').innerHTML=cfg.traits.map((t,i)=>'<li class="'+(t.on?'':'off')+'"><input type="checkbox" data-i="'+i+'" '+(t.on?'checked':'')+' aria-label="Use '+esc(t.n)+'"><input type="text" maxlength="60" data-i="'+i+'" value="'+esc(t.n)+'" aria-label="Trait name"><button data-del="'+i+'" aria-label="Delete '+esc(t.n)+'" '+(cfg.traits.length<2?'disabled':'')+'>✕</button></li>').join('');
@@ -401,30 +514,58 @@ $('pinClr').onclick=()=>{cfg.pin=null;saveCfg()};
 $('minIn').addEventListener('change',()=>{const v=Math.round(+$('minIn').value);if(!Number.isFinite(v))return;cfg.min=clamp(v,2,200);$('minIn').value=cfg.min;saveCfg()});
 $('v-owner').addEventListener('click',async e=>{const b=e.target.closest('[data-restore]');if(!b)return;b.disabled=true;
   try{await api('admin/restore',{c:b.dataset.restore},true);await poll(true);note('ownNote','Restored.')}catch(err){b.disabled=false;note('ownNote',errMsg(err))}});
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();adminKey=$('keyIn').value;
-  try{await api('admin/check',{},true);isAdmin=true;ls.set('ce-admin',adminKey);$('keyIn').value='';note('loginNote','');await poll(true);renderOwner()}
-  catch(err){isAdmin=false;note('loginNote',errMsg(err))}});
-$('logout').onclick=()=>{isAdmin=false;adminKey='';ls.set('ce-admin','');renderOwner();location.hash='copy';poll(true)};
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();adminKey=$('keyIn').value.trim();
+  try{const r=await api('admin/check',{},true);isAdmin=true;role=r.role;ls.set(AK,adminKey);$('keyIn').value='';note('loginNote','');ver='';await poll(true);renderOwner();loadRooms()}
+  catch(err){isAdmin=false;role=null;note('loginNote',errMsg(err))}});
+$('logout').onclick=()=>{isAdmin=false;role=null;adminKey='';ls.set(AK,'');renderOwner();location.hash='copy';ver='';poll(true)};
+$('resetBtn').onclick=async()=>{
+  if(!await ask('Start over? This population will be archived and everyone will begin again from a fresh seed lizard. You can still view the old run in the family tree.','Start over'))return;
+  try{await api('admin/reset',{},true);viewRun=null;ver='';cur=null;focus=null;group=[];await poll(true);note('ownNote','Done. A fresh run has started.')}catch(e){note('ownNote',errMsg(e))}};
+/* Classrooms (site owner only) */
+const roomLink=id=>location.origin+'/?class='+encodeURIComponent(id);
+function copyText(t){navigator.clipboard.writeText(t).then(()=>note('ownNote','Copied.'),()=>note('ownNote','Copying was blocked. Select the text and copy it by hand.'))}
+let rooms=[];
+async function loadRooms(){if(!(role==='master'&&MAIN))return;try{rooms=(await api('admin/rooms',null,true)).rooms||[];renderRooms()}catch(e){note('ownNote',errMsg(e))}}
+function renderRooms(){
+  $('roomList').innerHTML=rooms.map(r=>'<li><div class="nm"><b>'+esc(r.name||r.id)+'</b><span class="muted">Created '+esc(fmtDate(r.created))+' · run '+(r.run+1)+'</span><br><a href="'+esc(roomLink(r.id))+'" target="_blank" rel="noopener">'+esc(roomLink(r.id))+'</a></div><button data-rcopy="'+esc(r.id)+'">Copy link</button><button data-rkey="'+esc(r.id)+'">New teacher key</button><button class="ghost" data-rdel="'+esc(r.id)+'">Delete</button></li>').join('')||'<li class="muted">No classrooms yet.</li>';
+}
+function showNew(r,fresh){
+  const box=$('roomNew');box.hidden=false;
+  box.innerHTML='<p><b></b></p><p>Student link: <code class="ln"></code></p><p>Teacher key: <code class="ky"></code></p><p class="muted">Save the key now: it is not shown again. You can make a new one at any time.</p><div class="bar" style="margin-top:6px"><button class="primary cp">Copy link and key</button></div>';
+  box.querySelector('b').textContent=(fresh?'Created ':'New teacher key for ')+(r.name||r.id);
+  box.querySelector('.ln').textContent=roomLink(r.id);box.querySelector('.ky').textContent=r.key;
+  box.querySelector('.cp').onclick=()=>copyText('Copy Evolution classroom: '+(r.name||r.id)+'\nStudent link: '+roomLink(r.id)+'\nTeacher key (keep this private): '+r.key+'\nTo use the teacher controls, open the link, click "Teacher sign-in" at the bottom and enter the key.');
+}
+$('roomForm').addEventListener('submit',async e=>{e.preventDefault();const name=$('roomNameIn').value.trim();if(!name)return;
+  try{const r=await api('admin/rooms/create',{name},true);$('roomNameIn').value='';showNew(r,true);loadRooms()}catch(err){note('ownNote',errMsg(err))}});
+$('roomList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  const id=b.dataset.rcopy||b.dataset.rkey||b.dataset.rdel,r=rooms.find(x=>x.id===id);if(!r)return;
+  if(b.dataset.rcopy)return copyText(roomLink(id));
+  if(b.dataset.rkey){if(!await ask('Make a new teacher key for "'+(r.name||id)+'"? The old key stops working.','Make new key'))return;
+    try{showNew(await api('admin/rooms/rekey',{id},true),false)}catch(err){note('ownNote',errMsg(err))}return}
+  if(!await ask('Delete "'+(r.name||id)+'"? Its link and teacher key stop working for good.','Delete it'))return;
+  try{await api('admin/rooms/delete',{id},true);loadRooms();note('ownNote','Classroom deleted.')}catch(err){note('ownNote',errMsg(err))}});
 
 /* ----- Shell ----- */
 const VIEWS=['copy','select','tree','owner'];let view='copy';
 function route(){view=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'copy';
+  if(viewRun!==null&&(view==='copy'||view==='select'))setRun(null);
   for(const v of VIEWS)$('v-'+v).hidden=v!==view;
   document.querySelectorAll('.tabs a').forEach(a=>a.setAttribute('aria-current',a.dataset.v===view?'page':'false'));
   if(view==='tree'){renderMine();renderTree();renderLineage();scrollToFocus()}if(view==='select')renderSelect();if(view==='copy')sizeCanvas();if(view==='owner')renderOwner()}
 function refresh(){
-  if(cur)cur=C.get(cur.id)||cur;
-  if(!cur||cur.gone)cur=pickParent();
-  showParent();
+  renderRuns();
+  if(badRoom)return;
+  if(viewRun===null){if(cur)cur=C.get(cur.id)||null;if(!cur||cur.gone)cur=pickParent();showParent()}
   const n=selectPool().length,tips=[...C.values()].filter(c=>alive(c)&&!c.kids.length).length,my=myList().length;
   $('selTab').classList.toggle('locked',n<cfg.min);$('selCount').textContent=n<cfg.min?n+'/'+cfg.min:'';
-  if(loaded)$('stats').textContent=C.size?plural(C.size,'drawing')+' · '+plural(L.maxG,'generation')+' deep · '+plural(tips,'living branch tip')+(my?' · '+my+' yours':''):'No drawings yet.';
+  if(loaded)$('stats').textContent=C.size?(viewRun!==null?'Archived run '+(viewRun+1)+' · ':'')+plural(C.size,'drawing')+' · '+plural(L.maxG,'generation')+' deep · '+plural(tips,'living branch tip')+(my?' · '+my+' yours':''):'No drawings yet.';
   if(view==='tree'){renderMine();renderTree();renderLineage()}if(view==='select')renderSelect();if(view==='owner')renderOwner(true);
 }
 async function start(){
   route();window.addEventListener('hashchange',route);updBtns();
-  if(adminKey){try{await api('admin/check',{},true);isAdmin=true}catch(e){isAdmin=false}}
-  renderOwner();
+  if(adminKey){try{const r=await api('admin/check',{},true);isAdmin=true;role=r.role}catch(e){isAdmin=false}}
+  renderOwner();loadRooms();
   await poll(true);
   setInterval(()=>{if(!document.hidden)poll()},30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});

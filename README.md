@@ -30,10 +30,28 @@ Click **Owner sign-in** at the bottom of the page and enter your `ADMIN_KEY`. Yo
 - change how many living copies are needed before selection opens (default 12)
 - restore drawings that were reported, and revive smitten ones
 
-As owner, clicking **Report** erases a drawing straight away.
+- start over: archive the current population and begin again from a fresh seed (old runs stay viewable from the family tree's run menu)
+- create classrooms (see below)
+
+As owner, clicking **Report** erases a drawing straight away, and a **Smite this line** button appears when you click a drawing in the family tree.
+
+## Flipbook
+
+In the family tree, click any drawing, then **Play as flipbook** to watch its whole lineage evolve from the seed, one generation at a time. You can pause, step back and forward, change the speed, and show the previous generation faintly underneath. **Save as video** downloads it as an .mp4 (or .webm in some browsers).
+
+## Classrooms
+
+In the Owner tab, type a class name and click **Create classroom**. You get:
+
+- a **student link**, like `your-site.netlify.app/?class=ms-rivera-3rd-period-x7k2`
+- a **teacher key**, shown only once (you can make a new one at any time)
+
+Send both to the teacher. Their class gets its own population, starting from the seed lizard, that nobody else can see from the public site. The teacher opens the link, clicks **Teacher sign-in** at the bottom, enters the key, and gets the same controls you have, for that class only. Spam limits are off inside classrooms, because a whole school often shares one internet address.
+
+Deleting a classroom makes its link and key stop working.
 
 ## Limits
 
-- Anyone can draw, select, smite and report. To slow down spam, each visitor (identified by a scrambled IP address) can submit one copy every 10 seconds and report one drawing every 10 seconds.
+- On the public site, anyone can draw, select, smite and report. To slow down spam, each visitor (identified by a scrambled IP address) can submit one copy every 10 seconds and report one drawing every 10 seconds.
 - "Your drawings" is remembered in each visitor's browser, so it won't carry over to another device.
 - Each open page checks for new drawings every 30 seconds. Netlify's free plan has monthly limits on function calls, so watch your usage in Netlify if it gets popular.

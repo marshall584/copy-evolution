@@ -40,57 +40,94 @@ async function keys(st, prefix) {
   const { blobs } = await st.list({ prefix });
   return blobs.map(b => b.key.slice(prefix.length)).sort();
 }
-async function state(st, url, admin) {
-  let [cs, vs, ds, gs] = await Promise.all(["c/", "v/", "d/", "g/"].map(p => keys(st, p)));
-  if (!cs.length) { await st.setJSON("c/seed", { p: null, s: SEED, t: 0 }); cs = ["seed"]; }
-  const cfgRaw = await st.get("cfg", { type: "json" });
-  const ver = await sha([cs.join(), vs.join(), ds.join(), gs.join(), JSON.stringify(cfgRaw || {}), admin ? "a" : ""].join("|"));
+
+/* Populations. The original public population keeps its original keys, so nothing already drawn moves.
+   Every classroom, and every fresh start, lives under p/<room>/<run>/. */
+const ROOM = /^[a-z0-9-]{1,40}$/;
+const prefix = (room, run) => (room === "main" && run === 0 ? "" : `p/${room}/${run}/`);
+const cfgKey = room => (room === "main" ? "cfg" : "rcfg/" + room);
+async function getRoom(st, id) {
+  const m = await st.get("meta/" + id, { type: "json" });
+  if (id === "main") return { id, name: null, run: 0, runs: [], ...(m || {}) };
+  return m ? { id, run: 0, runs: [], ...m } : null;
+}
+const saveRoom = (st, r) => st.setJSON("meta/" + r.id, { name: r.name ?? null, keyHash: r.keyHash, created: r.created, run: r.run, runs: r.runs });
+const publicRoom = r => ({ id: r.id, name: r.name, run: r.run, runs: r.runs });
+function newKey() {
+  const a = "abcdefghjkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(12));
+  const k = [...b].map(x => a[x % a.length]).join("");
+  return k.slice(0, 4) + "-" + k.slice(4, 8) + "-" + k.slice(8);
+}
+const slug = name => (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28) || "class") + "-" + Math.random().toString(36).slice(2, 6);
+
+async function state(st, url, room, role) {
+  const r = url.searchParams.get("run");
+  const run = r !== null && /^\d+$/.test(r) && +r < room.run ? +r : room.run;
+  const pre = prefix(room.id, run);
+  let [cs, vs, ds, gs] = await Promise.all(["c/", "v/", "d/", "g/"].map(x => keys(st, pre + x)));
+  if (!cs.length && run === room.run) { await st.setJSON(pre + "c/seed", { p: null, s: SEED, t: 0 }); cs = ["seed"]; }
+  const cfgRaw = await st.get(cfgKey(room.id), { type: "json" });
+  const ver = await sha([cs.join(), vs.join(), ds.join(), gs.join(), JSON.stringify(cfgRaw || {}), JSON.stringify(publicRoom(room)), run, role || ""].join("|"));
   if (url.searchParams.get("ver") === ver) return json({ same: true, ver });
   // A cached copy of every drawing, so each request reads one blob instead of hundreds.
-  const snap = (await st.get("snap", { type: "json" })) || { c: {} };
+  const snap = (await st.get(pre + "snap", { type: "json" })) || { c: {} };
   const missing = cs.filter(id => !snap.c[id]);
   for (let i = 0; i < missing.length; i += 25) {
     await Promise.all(missing.slice(i, i + 25).map(async id => {
-      const v = await st.get("c/" + id, { type: "json" });
+      const v = await st.get(pre + "c/" + id, { type: "json" });
       if (v) snap.c[id] = { p: typeof v.p === "string" ? v.p : null, s: v.s, t: Number(v.t) || 0 };
     }));
   }
-  if (missing.length) await st.setJSON("snap", snap);
+  if (missing.length) await st.setJSON(pre + "snap", snap);
   const votes = {};
   for (const v of vs) { const id = v.split("/")[0]; votes[id] = (votes[id] || 0) + 1; }
   const dead = new Set(ds), gone = new Set(gs);
   const creatures = cs.filter(id => snap.c[id]).map(id => {
     const c = snap.c[id], g = gone.has(id);
-    return { id, p: c.p, t: c.t, s: g && !admin ? "" : c.s, dead: dead.has(id), gone: g, sel: votes[id] || 0 };
+    return { id, p: c.p, t: c.t, s: g && !role ? "" : c.s, dead: dead.has(id), gone: g, sel: votes[id] || 0 };
   });
-  return json({ ver, creatures, cfg: cleanCfg(cfgRaw) });
+  return json({ ver, creatures, cfg: cleanCfg(cfgRaw), room: publicRoom(room), viewing: run, role });
 }
 
 export default async (req, context) => {
   const st = store();
   const url = new URL(req.url);
   const route = url.pathname.replace(/^\/api\/?/, "");
-  const key = process.env.ADMIN_KEY || "";
-  const admin = !!key && req.headers.get("x-admin-key") === key;
+  const roomId = (url.searchParams.get("class") || "main").toLowerCase();
+  if (!ROOM.test(roomId)) return fail("This classroom link isn't valid.", 404);
   let body = {};
   if (req.method === "POST") {
     const text = await req.text();
     if (text.length > 250000) return fail("That drawing is too big to save.", 413);
     try { body = JSON.parse(text || "{}"); } catch { return fail("Bad request."); }
   }
-  const target = typeof body.c === "string" && ID.test(body.c) ? body.c : null;
-  const exists = async id => !!(await st.getMetadata("c/" + id));
   try {
-    if (req.method === "GET" && route === "state") return state(st, url, admin);
+    const room = await getRoom(st, roomId);
+    if (!room) return fail("This classroom link isn't valid. Ask your teacher for a new one.", 404);
+    const master = process.env.ADMIN_KEY || "", given = req.headers.get("x-admin-key") || "";
+    const role = master && given === master ? "master" : room.keyHash && given && (await sha(room.id + ":" + given)) === room.keyHash ? "teacher" : null;
+    const pre = prefix(room.id, room.run);
+    const target = typeof body.c === "string" && ID.test(body.c) ? body.c : null;
+    const exists = async id => !!(await st.getMetadata(pre + "c/" + id));
+    // Classrooms often share one internet address, so the spam limits only apply to the public population.
+    const limit = (kind, ms) => (room.id === "main" ? cooldown(st, context, kind, ms) : true);
+
+    if (req.method === "GET" && route === "state") return state(st, url, room, role);
+    if (req.method === "GET" && route === "admin/rooms") {
+      if (role !== "master") return fail("Only the site owner can manage classrooms.", 403);
+      const ids = (await keys(st, "meta/")).filter(id => id !== "main");
+      const rooms = (await Promise.all(ids.map(id => getRoom(st, id)))).filter(Boolean).map(r => ({ ...publicRoom(r), created: r.created || 0 }));
+      return json({ rooms: rooms.sort((a, b) => b.created - a.created) });
+    }
     if (req.method !== "POST") return fail("Not found.", 404);
     switch (route) {
       case "creature": {
         const s = cleanStrokes(body.s);
         if (!s) return fail("That drawing couldn't be read.");
-        if (typeof body.p !== "string" || !ID.test(body.p) || !(await exists(body.p))) return fail("The drawing you copied no longer exists.");
-        if (!(await cooldown(st, context, "c", 10000))) return fail("Please wait a few seconds before submitting another copy.", 429);
+        if (typeof body.p !== "string" || !ID.test(body.p) || !(await exists(body.p))) return fail("The drawing you copied is no longer in this run. Reload the page.");
+        if (!(await limit("c", 10000))) return fail("Please wait a few seconds before submitting another copy.", 429);
         const id = rid();
-        await st.setJSON("c/" + id, { p: body.p, s, t: Date.now() });
+        await st.setJSON(pre + "c/" + id, { p: body.p, s, t: Date.now() });
         return json({ id });
       }
       case "vote":
@@ -98,21 +135,53 @@ export default async (req, context) => {
       case "report": {
         if (!target || !(await exists(target))) return fail("That drawing no longer exists.");
         if (target === "seed" && route !== "vote") return fail("The seed creature can't be removed.");
-        const wait = route === "report" ? 10000 : 1500;
-        if (!(await cooldown(st, context, route, wait))) return fail("Slow down a little and try again in a few seconds.", 429);
-        if (route === "vote") await st.set("v/" + target + "/" + rid(), "1");
-        else await st.set((route === "smite" ? "d/" : "g/") + target, String(Date.now()));
+        if (!(await limit(route, route === "report" ? 10000 : 1500))) return fail("Slow down a little and try again in a few seconds.", 429);
+        if (route === "vote") await st.set(pre + "v/" + target + "/" + rid(), "1");
+        else await st.set(pre + (route === "smite" ? "d/" : "g/") + target, String(Date.now()));
         return json({ ok: true });
       }
     }
     if (!route.startsWith("admin/")) return fail("Not found.", 404);
-    if (!key) return fail("Owner controls are off: set ADMIN_KEY in Netlify's environment variables.", 403);
-    if (!admin) return fail("That owner key isn't right.", 403);
+    if (!master) return fail("Owner controls are off: set ADMIN_KEY in Netlify's environment variables.", 403);
+    if (!role) return fail(room.id === "main" ? "That owner key isn't right." : "That teacher key isn't right.", 403);
     switch (route) {
-      case "admin/check": return json({ ok: true });
-      case "admin/cfg": await st.setJSON("cfg", cleanCfg(body)); return json({ ok: true });
-      case "admin/restore": if (!target) return fail("Missing drawing."); await Promise.all([st.delete("g/" + target), st.delete("d/" + target)]); return json({ ok: true });
-      case "admin/erase": if (!target || target === "seed") return fail("Missing drawing."); await st.set("g/" + target, String(Date.now())); return json({ ok: true });
+      case "admin/check": return json({ ok: true, role });
+      case "admin/cfg": await st.setJSON(cfgKey(room.id), cleanCfg(body)); return json({ ok: true });
+      case "admin/restore": if (!target) return fail("Missing drawing."); await Promise.all([st.delete(pre + "g/" + target), st.delete(pre + "d/" + target)]); return json({ ok: true });
+      case "admin/erase":
+      case "admin/smite":
+        if (!target || target === "seed" || !(await exists(target))) return fail("That drawing can't be changed.");
+        await st.set(pre + (route === "admin/erase" ? "g/" : "d/") + target, String(Date.now()));
+        return json({ ok: true });
+      case "admin/reset": {
+        const count = (await keys(st, pre + "c/")).length;
+        const started = room.runs.length ? room.runs[room.runs.length - 1].ended : room.created || 0;
+        room.runs = [...room.runs, { run: room.run, started, ended: Date.now(), drawings: count }].slice(-50);
+        room.run += 1;
+        await saveRoom(st, room);
+        return json({ ok: true, run: room.run });
+      }
+    }
+    if (role !== "master" || room.id !== "main") return fail("Not found.", 404);
+    switch (route) {
+      case "admin/rooms/create": {
+        const name = typeof body.name === "string" ? body.name.trim().slice(0, 60) : "";
+        if (!name) return fail("Give the classroom a name.");
+        const id = slug(name), key = newKey();
+        await saveRoom(st, { id, name, keyHash: await sha(id + ":" + key), created: Date.now(), run: 0, runs: [] });
+        return json({ id, name, key });
+      }
+      case "admin/rooms/rekey": {
+        const r = typeof body.id === "string" && ROOM.test(body.id) && body.id !== "main" ? await getRoom(st, body.id) : null;
+        if (!r) return fail("That classroom doesn't exist.");
+        const key = newKey(); r.keyHash = await sha(r.id + ":" + key); await saveRoom(st, r);
+        return json({ id: r.id, name: r.name, key });
+      }
+      case "admin/rooms/delete": {
+        if (typeof body.id !== "string" || !ROOM.test(body.id) || body.id === "main") return fail("That classroom doesn't exist.");
+        await Promise.all([st.delete("meta/" + body.id), st.delete("rcfg/" + body.id)]);
+        return json({ ok: true });
+      }
     }
     return fail("Not found.", 404);
   } catch (e) {
