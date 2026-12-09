@@ -249,7 +249,7 @@ function layout(){
 }
 function pickParent(not){
   const pool=[...C.values()].filter(c=>alive(c)&&c.id!==not);if(!pool.length)return null;
-  const w=pool.map(c=>(1+2*c.sel)/Math.pow(1+c.kids.length,1.5));
+  const w=pool.map(c=>(1+2*c.sel)/Math.pow(1+c.kids.length,0.5));
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
   return pool[pool.length-1];
