@@ -47,7 +47,7 @@ function cleanPins(v) {
 
 /* Islands. Every drawing lives on its parent's island; 5% of copies drift. While fewer than
    MAX_ISLANDS islands have living drawings, a drifting copy founds a new one; otherwise it migrates. */
-const MAX_ISLANDS = 3, DRIFT = 0.05, ISLE = /^[a-z0-9]{1,12}$/;
+const MAX_ISLANDS = 3, DRIFT = 0.15, ISLE = /^[a-z0-9]{1,12}$/;
 const ISLE_NAMES = ["Fern Island","Basalt Island","Mango Island","Driftwood Island","Cinder Island","Moss Island","Tidepool Island","Pumice Island","Kelp Island","Thistle Island","Lagoon Island","Sandbar Island"];
 function cleanIslands(v) {
   const out = { home: { name: "Home Island", t: 0, k: 0 } };
